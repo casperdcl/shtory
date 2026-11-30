@@ -5,6 +5,7 @@ set -uo pipefail
 source ./test/common.sh
 source ./test/lint.sh
 source ./test/install.sh
+source ./test/update.sh
 source ./test/tui.sh
 source ./test/search.sh
 source ./test/hostname.sh

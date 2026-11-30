@@ -12,7 +12,7 @@ Shell history the [UNIX way](https://en.wikipedia.org/wiki/Unix_philosophy): a s
 
 ## Subcommands
 
-### install/update
+### install
 
 Place on `$PATH` and install:
 
@@ -38,6 +38,16 @@ A `shtory` block is upserted in the shell's rcfile (hook, keybinding & tab compl
 > ```sh
 > SHTORY_SKIP='(KEY|TOKEN).*=.+'
 > ```
+
+### update
+
+Either follow the installation instructions above again, or run:
+
+```sh
+shtory update
+```
+
+This runs `git pull`/`curl` to update/redownload the `shtory` found on `PATH`, then runs `shtory install` (as appropriate).
 
 ### search
 
@@ -125,7 +135,7 @@ env | effect
 -- | --
 `HIST_IGNORE_DUPS`, `HIST_IGNORE_SPACE` | see `man zshoptions`
 `HISTCONTROL`, `HISTIGNORE` | see `man bash`
-`HISTFILE` | [`install --import`](#installupdate) source
+`HISTFILE` | [`install --import`](#install) source
 -- | --
 `SHTORY_BASHRC` | (un)install target (default `~/.bashrc`)
 `SHTORY_GIST_ID`, `SHTORY_GIST_FILE` | `stats --timeline` gist target; see `stats`
@@ -133,7 +143,7 @@ env | effect
 `SHTORY_KEY` | search keybinding (default <kbd>Ctrl</kbd><kbd>r</kbd>); see [`search`](#search)
 `SHTORY_NOPROGRESS=1` | disable `tqdm` progress
 `SHTORY_SAFE=1` | merge via `jq` instead of coreutils (~50x slower but full JSON-compat)
-`SHTORY_SKIP` | regex of commands not to log; see [`install/update`](#installupdate)
+`SHTORY_SKIP` | regex of commands not to log; see [`install`](#install)
 `SHTORY_ZSHRC` | (un)install target (default `~/.zshrc`)
 
 ## Alternatives

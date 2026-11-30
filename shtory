@@ -25,8 +25,11 @@ subcommands:
           add hook & search keybinding
           (bash: ~/.bashrc, zsh: ~/.zshrc)
       --import: merges $HISTFILE into ~/.shtory/*.jsonl
+  update
+          update the shtory on PATH (git pull if in a repo, else re-download);
+          also re-runs install if updated
   uninstall
-          remove them again
+          remove hook & keybinding
   help    this text
   search [options] [<query>...]
           interactive on a tty; see below for non-interactive options
@@ -139,7 +142,7 @@ if [[ $- == *i* ]]; then
     local sub prev cur w
     if (( COMP_CWORD == 1 )); then
       cur=${COMP_WORDS[1]}
-      COMPREPLY=($(compgen -W 'install uninstall search hostname sync stats compact help' -- "$cur"))
+      COMPREPLY=($(compgen -W 'install update uninstall search hostname sync stats compact help' -- "$cur"))
       return 0
     fi
     sub=${COMP_WORDS[1]} prev=${COMP_WORDS[COMP_CWORD-1]} cur=${COMP_WORDS[COMP_CWORD]}
@@ -149,7 +152,7 @@ if [[ $- == *i* ]]; then
     done
     case $sub in
       '')
-        COMPREPLY=($(compgen -W 'install uninstall search hostname sync stats compact help' -- "$cur"))
+        COMPREPLY=($(compgen -W 'install update uninstall search hostname sync stats compact help' -- "$cur"))
         ;;
       install)
         COMPREPLY=($(compgen -W '--import' -- "$cur"))
@@ -300,7 +303,7 @@ if (( ${+functions[compdef]} )); then
     local -a hs f reply
     cur=${words[CURRENT]}
     if (( CURRENT == 2 )); then
-      reply=(install uninstall search hostname sync stats compact help)
+      reply=(install update uninstall search hostname sync stats compact help)
       return
     fi
     sub=${words[2]}
@@ -448,6 +451,45 @@ cmd_uninstall() {
   else
     echo "shtory: no shtory block in $rcfile" >&2
     return 1
+  fi
+}
+
+# --- update -----------------------------------------------------------------
+
+cmd_update() {
+  local exe dir target updated=0
+  if ! exe=$(command -v shtory 2>/dev/null); then
+    echo "shtory: no shtory on PATH" >&2
+    return 1
+  fi
+  # follow symlinks (portable: no realpath)
+  while [[ -L $exe ]]; do
+    target=$(readlink "$exe")
+    [[ $target == */* ]] || target=$(dirname "$exe")/$target
+    exe=$target
+  done
+  dir=$(dirname "$exe")
+  if git -C "$dir" rev-parse --git-dir >/dev/null 2>&1; then
+    local branch='' remote='' h1 h2
+    branch=$(git -C "$dir" symbolic-ref --short HEAD 2>/dev/null) || true
+    remote=$(git -C "$dir" remote get-url origin 2>/dev/null) || true
+    if [[ $branch != main || $remote != *casperdcl/shtory* ]]; then
+      echo "shtory: update: on ${remote:-none}@${branch:-none} (not casperdcl@main) - pulling anyway" >&2
+    fi
+    h1=$(git -C "$dir" rev-parse HEAD 2>/dev/null) || true
+    if git -C "$dir" pull; then
+      h2=$(git -C "$dir" rev-parse HEAD 2>/dev/null) || true
+      [[ $h2 != "$h1" ]] && updated=1
+    fi
+  else
+    local h1 h2
+    h1=$(cksum < "$exe" 2>/dev/null || printf x)
+    curl -fsSL --output-dir "$dir" https://raw.githubusercontent.com/casperdcl/shtory/main/{tui-,}shtory
+    h2=$(cksum < "$exe" 2>/dev/null || printf x)
+    [[ $h2 != "$h1" ]] && updated=1
+  fi
+  if (( updated )); then
+    cmd_install
   fi
 }
 
@@ -1112,6 +1154,7 @@ main() {
   shift || true
   case $sub in
     install)   cmd_install "$@" ;;
+    update)    cmd_update "$@" ;;
     uninstall) cmd_uninstall "$@" ;;
     search)    cmd_search "$@" ;;
     hostname)  cmd_hostname "$@" ;;
