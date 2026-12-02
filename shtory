@@ -465,7 +465,7 @@ cmd_update() {
   # follow symlinks (portable: no realpath)
   while [[ -L $exe ]]; do
     target=$(readlink "$exe")
-    [[ $target == */* ]] || target=$(dirname "$exe")/$target
+    [[ $target == /* ]] || target=$(dirname "$exe")/$target
     exe=$target
   done
   dir=$(dirname "$exe")
@@ -484,7 +484,10 @@ cmd_update() {
   else
     local h1 h2
     h1=$(cksum < "$exe" 2>/dev/null || printf x)
-    curl -fsSL --output-dir "$dir" https://raw.githubusercontent.com/casperdcl/shtory/main/{tui-,}shtory
+    for b in {tui-,}shtory; do
+      curl -fsSLo "$dir/$b" "https://raw.githubusercontent.com/casperdcl/shtory/main/$b"
+      chmod +x "$dir/$b"
+    done
     h2=$(cksum < "$exe" 2>/dev/null || printf x)
     [[ $h2 != "$h1" ]] && updated=1
   fi

@@ -39,6 +39,7 @@ cp "$T/clone/shtory" "$T/plain/"
 cat > "$T/fbin/curl" <<EOF
 #!/bin/sh
 echo "curl \$*"
+[ -f "\$2" ] || : > "\$2"
 [ -f $T/rewrite ] && printf '#!/bin/sh\nexit 7\n' > "$T/plain/shtory"
 exit 0
 EOF
@@ -46,13 +47,27 @@ chmod +x "$T/fbin/curl"
 touch "$T/rewrite"
 PATH="$T/plain:$T/fbin:$PATH" HOME=$T SHTORY_BASHRC=$RC "$B" update > "$T/update.out" 2>&1
 assert_rc "curl path runs" 0 $?
-assert_eq "curl download" "curl -fsSL --output-dir $T/plain https://raw.githubusercontent.com/casperdcl/shtory/main/tui-shtory https://raw.githubusercontent.com/casperdcl/shtory/main/shtory" \
+assert_eq "curl download" "curl -fsSLo $T/plain/tui-shtory https://raw.githubusercontent.com/casperdcl/shtory/main/tui-shtory
+curl -fsSLo $T/plain/shtory https://raw.githubusercontent.com/casperdcl/shtory/main/shtory" \
   "$(grep '^curl' "$T/update.out")"
 grep -q "block written" "$T/update.out" && ok "install re-run after download" || bad "install re-run after download"
 rm "$T/rewrite"
 PATH="$T/plain:$T/fbin:$PATH" HOME=$T SHTORY_BASHRC=$RC "$B" update > "$T/update2.out" 2>&1
 assert_rc "no-op download runs" 0 $?
 grep -q "block written" "$T/update2.out" && bad "no install on unchanged download" || ok "no install on unchanged download"
+# relative symlink target (like ~/.local/bin/shtory -> ../../shtory/shtory); cwd is outside the bin dir
+git init -q -b main "$T/casperdcl/shtory2"
+git -C "$T/casperdcl/shtory2" -c commit.gpgsign=false -c user.email=t -c user.name=t commit -qm c1 --allow-empty
+git clone -q "$T/casperdcl/shtory2" "$T/clone2"
+git -C "$T/casperdcl/shtory2" -c commit.gpgsign=false -c user.email=t -c user.name=t commit -qm c2 --allow-empty
+printf '#!/bin/sh\nexit 0\n' > "$T/clone2/shtory"
+chmod +x "$T/clone2/shtory"
+mkdir -p "$T/rbin"
+ln -s ../clone2/shtory "$T/rbin/shtory"
+PATH="$T/rbin:$PATH" HOME=$T SHTORY_BASHRC=$RC "$B" update > "$T/update.out" 2>&1
+assert_rc "relative-symlink pull runs" 0 $?
+assert_eq "relative-symlink clone fast-forwarded" 2 "$(git -C "$T/clone2" rev-list --count HEAD)"
+grep -q "block written" "$T/update.out" && ok "install re-run after relative-symlink pull" || bad "install re-run after relative-symlink pull"
 # no shtory on PATH
 mkdir -p "$T/npbin"
 for c in bash env grep tail cut; do ln -s "$(command -v $c)" "$T/npbin/"; done

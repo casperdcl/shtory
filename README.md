@@ -18,7 +18,10 @@ Place on `$PATH` and install:
 
 ```sh
 # place on path (shtory & optional tui-shtory fallback if fzf unavailable)
-curl -fsSLO --output-dir ~/.local/bin/ https://raw.githubusercontent.com/casperdcl/shtory/main/{tui-,}shtory
+for b in {tui-,}shtory; do
+  curl -fsSLo ~/.local/bin/$b https://raw.githubusercontent.com/casperdcl/shtory/main/$b
+  chmod +x ~/.local/bin/$b
+done
 # optional: set a persistent hostname for logging & sync self-report
 shtory hostname <NAME>
 # add shell hooks to rcfile
