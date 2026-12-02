@@ -503,7 +503,7 @@ TILDE_JQ='def tilde: if $home == "" then . elif . == $home then "~" elif startsw
 # per-line query filter is a bash-selected program fragment (qfrag): keeps no-query select-free (fast)
 JQ_ROW='def row: .c + "\t" + (.d | tilde)
   + "\t" + (.e | tostring)
-  + "\t" + ((.t | todate | .[0:10] + " " + .[11:16])) + "\t" + .H;'
+  + "\t" + (.t | strftime("%Y-%m-%d %H:%M")) + "\t" + .H;'
 JQ_ROWS='inputs | fromjson? | select(. != null)'
 # shellcheck disable=SC2016 # $d $e for jq
 JQ_DE='select((if $d == "" then true else .d == $d end)
@@ -557,20 +557,12 @@ query() {
   local ql
   ql=$(printf '%s' "$q" | tr '[:upper:]' '[:lower:]')
   jq_reset_args
-  if [[ $mode == rows && $order == none ]]; then
-    # per-file stream (no cross-file ordering): .H known per file, no input_filename
-    jqprog="${TILDE_JQ}${JQ_ROW}${JQ_ROWS}$(qfrag) | ${JQ_DE}${JQ_ROWS_TAIL}"
-    for f in "${files[@]}"; do
-      jq -nRr --argjson n "$limit" --arg ql "$ql" "${jqargs[@]}" --arg H "$(host_of "$f")" "$jqprog" "$f"
-    done | prog "$msg"
-  else
-    # slurp + order (cross-file); .H from the filename
-    local out hass=''
-    if [[ $mode == rows ]]; then out=row hass=' | .H = (input_filename | sub("^.*\\.shtory/"; "") | sub("\\.jsonl$"; ""))'
-    else out=.c; fi
-    jqprog="${TILDE_JQ}${JQ_ROW}[ ${JQ_ROWS}$(qfrag) | ${JQ_DE}${hass} ] ${JQ_CMD_ORDER} | .[] | $out"
-    jq -nRr --arg o "$order" --argjson n "$limit" --arg ql "$ql" "${jqargs[@]}" --arg H "" "$jqprog" "${files[@]}" | prog "$msg"
-  fi
+  # slurp + order (cross-file); .H from the filename
+  local out hass=''
+  if [[ $mode == rows ]]; then out=row hass=' | .H = (input_filename | sub("^.*\\.shtory/"; "") | sub("\\.jsonl$"; ""))'
+  else out=.c; fi
+  jqprog="${TILDE_JQ}${JQ_ROW}[ ${JQ_ROWS}$(qfrag) | ${JQ_DE}${hass} ] ${JQ_CMD_ORDER} | .[] | $out"
+  jq -nRr --arg o "$order" --argjson n "$limit" --arg ql "$ql" "${jqargs[@]}" --arg H "" "$jqprog" "${files[@]}" | prog "$msg"
 }
 
 # streaming newest-first rows of t-ordered files
@@ -1038,7 +1030,7 @@ stats_timeline() {
   for x in "${ns[@]}"; do (( ${#x} > wN )) && wN=${#x}; done
   for x in "${ds[@]}"; do (( ${#x} > wD )) && wD=${#x}; done
   # Termux: [[ -t 1 ]] can report false on a real pty; use the proven stty-via-/dev/tty pattern
-  if size=$(stty size < /dev/tty 2>/dev/null); then
+  if size=$( { stty size < /dev/tty; } 2>/dev/null ); then
     cols=${size#* }
     if (( W > cols - namew - wN - wD - 5 )); then
       W=$(( cols - namew - wN - wD - 5 ))
