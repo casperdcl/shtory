@@ -64,3 +64,7 @@ assert_eq "fzf stream: nonzero filter" $'bad-cmd' \
   "$(HOME=$SH shtory_fn 'cwd= efilter=nonzero limit=0 files=("'$SH'/.shtory/mixed.jsonl"); fzf_rows' | cut -f1)"
 assert_eq "fzf stream: cwd filter" $'bad-cmd\nok-cmd' \
   "$(HOME=$SH shtory_fn 'cwd=/x efilter= limit=0 files=("'$SH'/.shtory/mixed.jsonl"); fzf_rows' | cut -f1)"
+assert_eq "--force-stream: rows, no dedup, newest first" $'git status\ngit status' \
+  "$(run -h hostA --force-stream git | cut -f1)"
+assert_eq "--force-stream: query filters rows" "make build" "$(run -h hostA --force-stream make | cut -f1)"
+assert_eq "--force-stream: -z" "echo fromB" "$(run -h hostB --force-stream -z | cut -f1)"
