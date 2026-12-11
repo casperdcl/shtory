@@ -31,7 +31,7 @@ else
   # cmd_search must treat that as cancel, not as an empty selection
   # (an empty selection wipes the caller's current line via READLINE_LINE='')
   FZH=$T/fz_home; FNP=$T/fzpath; mkdir -p "$FZH/.shtory" "$FNP"
-  for b in bash sh jq cat stty awk sleep grep tail cut sort head; do
+  for b in bash sh jq cat stty awk sleep grep tail cut sort head mktemp rm; do
     p=$(command -v "$b") && ln -sf "$p" "$FNP/$b"
   done
   printf '%s\n' '#!/usr/bin/env bash' 'sleep 1; exit 0' > "$FNP/fzf" # fzf: enter on empty list

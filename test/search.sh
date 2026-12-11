@@ -64,3 +64,35 @@ assert_eq "fzf stream: nonzero filter" $'bad-cmd' \
   "$(HOME=$SH shtory_fn 'cwd= efilter=nonzero limit=0 files=("'$SH'/.shtory/mixed.jsonl"); fzf_rows' | cut -f1)"
 assert_eq "fzf stream: cwd filter" $'bad-cmd\nok-cmd' \
   "$(HOME=$SH shtory_fn 'cwd=/x efilter= limit=0 files=("'$SH'/.shtory/mixed.jsonl"); fzf_rows' | cut -f1)"
+assert_eq "--force-stream: rows, no dedup, newest first" $'git status\ngit status' \
+  "$(run -h hostA --force-stream git | cut -f1)"
+assert_eq "--force-stream: query filters rows" "make build" "$(run -h hostA --force-stream make | cut -f1)"
+assert_eq "--force-stream: -z" "echo fromB" "$(run -h hostB --force-stream -z | cut -f1)"
+TH=$T/togglehome; mkdir -p "$TH/.shtory"
+printf '{"t":1,"d":"/x","e":0,"c":"z-off-cmd"}\n{"t":2,"d":"/x","e":1,"c":"skip-me"}\n' > "$TH/.shtory/ta.jsonl"
+printf '{"t":3,"d":"/y","e":0,"c":"other-cmd"}\n' > "$TH/.shtory/tb.jsonl"
+trun(){ HOME=$TH SHTORY_HOSTNAME=ta "$B" search "$@"; }
+TS=$T/togglestate
+assert_eq "toggle baseline: all hosts" $'other-cmd\nskip-me\nz-off-cmd' "$(trun --force-stream | cut -f1)"
+assert_eq "--toggle z on" $'other-cmd\nz-off-cmd' "$(trun --force-stream --toggle-state "$TS" --toggle z | cut -f1)"
+assert_eq "--toggle z state" "z" "$(cat "$TS")"
+assert_eq "--toggle z off" $'other-cmd\nskip-me\nz-off-cmd' "$(trun --force-stream --toggle-state "$TS" --toggle z | cut -f1)"
+assert_eq "--toggle z off state" "" "$(cat "$TS")"
+assert_eq "--toggle h on" $'skip-me\nz-off-cmd' "$(trun --force-stream --toggle-state "$TS" --toggle h | cut -f1)"
+assert_eq "--toggle h state" "h" "$(cat "$TS")"
+assert_eq "--toggle h+z: zero-only localhost" "z-off-cmd" "$(trun --force-stream --toggle-state "$TS" --toggle z | cut -f1)"
+assert_eq "--toggle h+z state" "hz" "$(cat "$TS")"
+trun --force-stream --toggle-state "$TS" --toggle x >/dev/null 2>&1; assert_rc "bad --toggle rc 2" 2 $?
+trun --force-stream --toggle z >/dev/null 2>&1; assert_rc "--toggle w/o state rc 2" 2 $?
+WH=$T/togglewhome; mkdir -p "$WH/.shtory" "$WH/work"
+printf '{"t":1,"d":"%s/work","e":0,"c":"cwd-cmd"}\n{"t":2,"d":"/elsewhere","e":0,"c":"elsewhere-cmd"}\n{"t":3,"d":"%s/work","e":1,"c":"cwd-bad"}\n' "$WH" "$WH" > "$WH/.shtory/tw.jsonl"
+TW=$T/togglestate_w
+wrun(){ (cd "$WH/work" && HOME=$WH SHTORY_HOSTNAME=tw "$B" search "$@"); }
+assert_eq "toggle c baseline" $'cwd-bad\nelsewhere-cmd\ncwd-cmd' "$(wrun --force-stream | cut -f1)"
+assert_eq "--toggle c on" $'cwd-bad\ncwd-cmd' "$(wrun --force-stream --toggle-state "$TW" --toggle c | cut -f1)"
+assert_eq "--toggle c state" "c" "$(cat "$TW")"
+assert_eq "--toggle c+z" "cwd-cmd" "$(wrun --force-stream --toggle-state "$TW" --toggle z | cut -f1)"
+assert_eq "--toggle c+z state" "cz" "$(cat "$TW")"
+assert_eq "--toggle z off, c kept" $'cwd-bad\ncwd-cmd' "$(wrun --force-stream --toggle-state "$TW" --toggle z | cut -f1)"
+assert_eq "--toggle c off" $'cwd-bad\nelsewhere-cmd\ncwd-cmd' "$(wrun --force-stream --toggle-state "$TW" --toggle c | cut -f1)"
+assert_eq "--toggle c off state" "" "$(cat "$TW")"
