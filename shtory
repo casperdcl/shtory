@@ -696,14 +696,15 @@ cmd_search() {
       printf '%s' "$seed" > "$tstate"
       # shellcheck disable=SC2064 # expand now: $tstate is fixed for this session
       trap "rm -f '$tstate'" EXIT
-      picker_opts=(--scheme=history --border=none --no-scrollbar
+      picker_opts=(--border=none
         --bind="ctrl-h:reload:shtory search --toggle-state $tstate --toggle h --force-stream"
         --bind="ctrl-w:reload:shtory search --toggle-state $tstate --toggle c --force-stream"
-        --bind="ctrl-n:reload:shtory search --toggle-state $tstate --toggle z --force-stream"
-        --info-command='echo -n "Ctrl+{/:wrap,h:localhost,w:cwd,n:zero}──$FZF_INFO"'
-      )
+        --bind="ctrl-n:reload:shtory search --toggle-state $tstate --toggle z --force-stream")
       fzf_v=$(fzf --version 2>/dev/null | awk '{print $1}')
-      # --freeze-left needs fzf>=0.67
+      ver_ge 0.33.0 "$fzf_v" && picker_opts+=(--scheme=history)
+      ver_ge 0.36.0 "$fzf_v" && picker_opts+=(--no-scrollbar)
+      # shellcheck disable=SC2016 # $FZF_INFO must expand inside fzf
+      ver_ge 0.54.0 "$fzf_v" && picker_opts+=(--info-command='echo -n "Ctrl+{/:wrap,h:localhost,w:cwd,n:zero}──$FZF_INFO"')
       ver_ge 0.67.0 "$fzf_v" && picker_opts+=(--freeze-left=1)
     fi
   fi
