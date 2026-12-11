@@ -60,6 +60,8 @@ search options:
   -Z, --nonzero           only commands with non-zero exit code
   internal (picker) options:
       --force-stream      stream rows incrementally, no dedup/sort
+      --toggle <h|c|z>    toggle -h/-c/-z; needs
+      --toggle-state <f>  state file
 EOF
 }
 
@@ -625,7 +627,7 @@ search_loop() {
 }
 
 cmd_search() {
-  local host='*' cwd='' order=frecency limit='' efilter='' q='' fstream='' f h
+  local host='*' cwd='' order=frecency limit='' efilter='' q='' fstream='' toggle='' toggle_state='' f h
   local -a files=() query_words=()
   while [[ $# -gt 0 ]]; do
     case $1 in
@@ -637,6 +639,8 @@ cmd_search() {
       -z|--zero) efilter=zero; shift ;;
       -Z|--nonzero) efilter=nonzero; shift ;;
       --force-stream) fstream=1; shift ;;
+      --toggle) toggle=${2:?}; shift 2 ;;
+      --toggle-state) toggle_state=${2:?}; shift 2 ;;
       --) shift; while [[ $# -gt 0 ]]; do query_words+=("$1"); shift; done ;;
       -*) echo "shtory: unknown search option: $1" >&2; return 2 ;;
       *) query_words+=("$1"); shift ;;
@@ -647,6 +651,19 @@ cmd_search() {
     echo "shtory: bad --limit: $limit" >&2; return 2
   fi
   q=${query_words[*]-}
+
+  # toggle filter (h: localhost, c: cwd, z: zero-exit); state persists in $toggle_state
+  if [[ -n $toggle ]]; then
+    [[ -n $toggle_state ]] || { echo 'shtory: --toggle requires --toggle-state' >&2; return 2; }
+    [[ $toggle == [hzc] ]] || { echo "shtory: bad --toggle: $toggle (want h, c or z)" >&2; return 2; }
+    local s=''
+    [[ -r $toggle_state ]] && s=$(<"$toggle_state")
+    if [[ $s == *"$toggle"* ]]; then s=${s//$toggle/}; else s="$s$toggle"; fi
+    printf '%s' "$s" > "$toggle_state"
+    case $s in *h*) host=$SHTORY_HOSTNAME ;; *) host='*' ;; esac
+    case $s in *c*) cwd=$PWD ;; *) cwd='' ;; esac
+    case $s in *z*) efilter=zero ;; *) efilter='' ;; esac
+  fi
 
   shopt -s nullglob
   for f in "$HOME"/.shtory/*.jsonl; do
@@ -670,10 +687,20 @@ cmd_search() {
       picker_opts=(--freeze-left=1)
     else
       picker=fzf
+      # filter state for --toggle binds
+      local tstate seed=''
+      tstate=$(mktemp)
+      [[ $host == "$SHTORY_HOSTNAME" ]] && seed=h
+      [[ $efilter == zero ]] && seed="${seed}z"
+      [[ -n $cwd ]] && seed="${seed}c"
+      printf '%s' "$seed" > "$tstate"
+      # shellcheck disable=SC2064 # expand now: $tstate is fixed for this session
+      trap "rm -f '$tstate'" EXIT
       picker_opts=(--scheme=history --border=none --no-scrollbar
-        --bind='ctrl-h:reload:shtory search -H --force-stream'
-        --bind='ctrl-z:reload:shtory search -z --force-stream'
-        --info-command='echo -n "Ctrl+{/:wrap,h:localhost,z:zero}──$FZF_INFO"'
+        --bind="ctrl-h:reload:shtory search --toggle-state $tstate --toggle h --force-stream"
+        --bind="ctrl-w:reload:shtory search --toggle-state $tstate --toggle c --force-stream"
+        --bind="ctrl-n:reload:shtory search --toggle-state $tstate --toggle z --force-stream"
+        --info-command='echo -n "Ctrl+{/:wrap,h:localhost,w:cwd,n:zero}──$FZF_INFO"'
       )
       fzf_v=$(fzf --version 2>/dev/null | awk '{print $1}')
       # --freeze-left needs fzf>=0.67
