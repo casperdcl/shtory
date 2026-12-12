@@ -58,6 +58,10 @@ search options:
   -n, --limit <n>         max results, default 0 (unlimited)
   -z, --zero              only commands with exit code 0
   -Z, --nonzero           only commands with non-zero exit code
+  internal (picker) options:
+      --force-stream      stream rows incrementally, no dedup/sort
+      --toggle <h|c|z>    toggle -h/-c/-z; needs
+      --toggle-state <f>  state file
 EOF
 }
 
@@ -521,9 +525,18 @@ JQ_CMD_ORDER='| ( if $o == "newest" then group_by(.c) | map(max_by(.t)) | sort_b
 # shellcheck disable=SC2016 # $H $n for jq
 JQ_ROWS_TAIL=' | .H = $H | (if $n == 0 then . else limit($n; .) end) | row'
 
+# sets ql (lowercased query) & plain (query has no regex metachars) from $q
+qprep() {
+  ql='' plain=1
+  if [[ -n ${q:-} ]]; then
+    ql=$(printf '%s' "$q" | tr '[:upper:]' '[:lower:]')
+    if [[ -n ${q//[a-zA-Z0-9_ -]/} ]]; then plain=0; fi
+  fi
+}
+
 # per-line query filter fragment (empty when $q is empty); $ql is the lowercased query
 qfrag() {
-  if [[ -n $q ]]; then
+  if [[ -n ${q:-} ]]; then
     # shellcheck disable=SC2016 # $ql for jq
     if (( plain )); then printf '| select(((.c | ascii_downcase) | contains($ql)))'
     else printf '| select(((.c | ascii_downcase) | test($ql)))'; fi
@@ -555,10 +568,8 @@ ver_ge() {
 query() {
   local q=$1 mode=$2 msg='search' f jqprog
   command -v fzf >/dev/null 2>&1 || msg="install \`fzf\` to make this search quicker"
-  local plain=1 # plain substring (no regex metachars)
-  [[ -n ${q//[a-zA-Z0-9_ -]/} ]] && plain=0
-  local ql
-  ql=$(printf '%s' "$q" | tr '[:upper:]' '[:lower:]')
+  local ql plain
+  qprep
   jq_reset_args
   # slurp + order (cross-file); .H from the filename
   local out hass=''
@@ -570,12 +581,13 @@ query() {
 
 # streaming newest-first rows of t-ordered files
 fzf_rows() {
-  local f line t
+  local f line t ql plain jqprog
+  qprep
   jq_reset_args
-  local jqprog="${TILDE_JQ}${JQ_ROW}${JQ_ROWS} | ${JQ_DE}${JQ_ROWS_TAIL}"
+  jqprog="${TILDE_JQ}${JQ_ROW}${JQ_ROWS}$(qfrag) | ${JQ_DE}${JQ_ROWS_TAIL}"
   while IFS=$'\t' read -r t f; do
     # || break: picker cancelled -> stop producing (consumer's stdin is closed)
-    reverse_file "$f" | jq -nRr "${jqargs[@]}" --arg H "$(host_of "$f")" "$jqprog" || break
+    reverse_file "$f" | jq -nRr "${jqargs[@]}" --arg ql "$ql" --arg H "$(host_of "$f")" "$jqprog" || break
   done < <(
     for f in "${files[@]}"; do
       line=$(tail -n 1 "$f" 2>/dev/null)
@@ -615,7 +627,7 @@ search_loop() {
 }
 
 cmd_search() {
-  local host='*' cwd='' order=frecency limit='' efilter='' q='' f h
+  local host='*' cwd='' order=frecency limit='' efilter='' q='' fstream='' toggle='' toggle_state='' f h
   local -a files=() query_words=()
   while [[ $# -gt 0 ]]; do
     case $1 in
@@ -626,6 +638,9 @@ cmd_search() {
       -n|--limit) limit=${2:?}; shift 2 ;;
       -z|--zero) efilter=zero; shift ;;
       -Z|--nonzero) efilter=nonzero; shift ;;
+      --force-stream) fstream=1; shift ;;
+      --toggle) toggle=${2:?}; shift 2 ;;
+      --toggle-state) toggle_state=${2:?}; shift 2 ;;
       --) shift; while [[ $# -gt 0 ]]; do query_words+=("$1"); shift; done ;;
       -*) echo "shtory: unknown search option: $1" >&2; return 2 ;;
       *) query_words+=("$1"); shift ;;
@@ -636,6 +651,19 @@ cmd_search() {
     echo "shtory: bad --limit: $limit" >&2; return 2
   fi
   q=${query_words[*]-}
+
+  # toggle filter (h: localhost, c: cwd, z: zero-exit); state persists in $toggle_state
+  if [[ -n $toggle ]]; then
+    [[ -n $toggle_state ]] || { echo 'shtory: --toggle requires --toggle-state' >&2; return 2; }
+    [[ $toggle == [hzc] ]] || { echo "shtory: bad --toggle: $toggle (want h, c or z)" >&2; return 2; }
+    local s=''
+    [[ -r $toggle_state ]] && s=$(<"$toggle_state")
+    if [[ $s == *"$toggle"* ]]; then s=${s//$toggle/}; else s="$s$toggle"; fi
+    printf '%s' "$s" > "$toggle_state"
+    case $s in *h*) host=$SHTORY_HOSTNAME ;; *) host='*' ;; esac
+    case $s in *c*) cwd=$PWD ;; *) cwd='' ;; esac
+    case $s in *z*) efilter=zero ;; *) efilter='' ;; esac
+  fi
 
   shopt -s nullglob
   for f in "$HOME"/.shtory/*.jsonl; do
@@ -651,7 +679,7 @@ cmd_search() {
 
   local interactive=0 picker='' fzf_v sel_row
   local -a picker_opts=()
-  if [[ -t 0 && -z $q ]]; then
+  if [[ -t 0 && -z $q && -z $fstream ]]; then
     interactive=1
     # prefer fzf; but SHTORY_TUI forces tui-shtory fallback
     if [[ -n ${SHTORY_TUI:-} || ! $(command -v fzf) ]]; then
@@ -659,9 +687,24 @@ cmd_search() {
       picker_opts=(--freeze-left=1)
     else
       picker=fzf
-      picker_opts=(--scheme=history --info=inline-right --border=none --no-scrollbar)
+      # filter state for --toggle binds
+      local tstate seed=''
+      tstate=$(mktemp)
+      [[ $host == "$SHTORY_HOSTNAME" ]] && seed=h
+      [[ $efilter == zero ]] && seed="${seed}z"
+      [[ -n $cwd ]] && seed="${seed}c"
+      printf '%s' "$seed" > "$tstate"
+      # shellcheck disable=SC2064 # expand now: $tstate is fixed for this session
+      trap "rm -f '$tstate'" EXIT
+      picker_opts=(--border=none
+        --bind="ctrl-h:reload:shtory search --toggle-state $tstate --toggle h --force-stream"
+        --bind="ctrl-w:reload:shtory search --toggle-state $tstate --toggle c --force-stream"
+        --bind="ctrl-n:reload:shtory search --toggle-state $tstate --toggle z --force-stream")
       fzf_v=$(fzf --version 2>/dev/null | awk '{print $1}')
-      # --freeze-left needs fzf>=0.67
+      ver_ge 0.33.0 "$fzf_v" && picker_opts+=(--scheme=history)
+      ver_ge 0.36.0 "$fzf_v" && picker_opts+=(--no-scrollbar)
+      # shellcheck disable=SC2016 # $FZF_INFO must expand inside fzf
+      ver_ge 0.54.0 "$fzf_v" && picker_opts+=(--info-command='echo -n "Ctrl+{/:wrap,h:localhost,w:cwd,n:zero}──$FZF_INFO"')
       ver_ge 0.67.0 "$fzf_v" && picker_opts+=(--freeze-left=1)
     fi
   fi
@@ -687,6 +730,8 @@ cmd_search() {
       return 0
     fi
     search_loop
+  elif [[ -n $fstream ]]; then
+    fzf_rows
   else
     query "$q" cmd
   fi

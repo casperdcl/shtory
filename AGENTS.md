@@ -11,6 +11,7 @@
   + self-contained (no sourcing between `shtory`)
   + picker chain: `fzf` -> `tui-shtory` (`SHTORY_TUI=1` forces) -> numbered loop
   + frame code encodes Termux terminal quirks (no `\e[K`, termux-app#3549); read its comments before changing rendering
+- if `fzf --version` needs to be >0.20 for some feature, gate with `ver_ge`
 - `kill -WINCH 0` in `__shtory_pick` is load-bearing on this bash build (readline desync after `bind -x` + `READLINE_LINE`); do not remove
 - never rewrite/amend/rebase git history unasked
 
