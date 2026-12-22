@@ -885,8 +885,8 @@ sync_push() {
   if [[ ${#push[@]} -gt 0 ]]; then
     # the remote may not have the dir yet (fresh install, pre-first-log)
     ssh -o ConnectTimeout=10 "$h" 'mkdir -p "$HOME/.shtory"' 2>/dev/null \
-      || { echo "shtory: $h: push failed" >&2; return 0; }
-    rsync -zaPu -- "${push[@]}" "$h:~/.shtory/" || echo "shtory: $h: push failed" >&2
+      || { echo "shtory: $h: push failed" >&2; return 1; }
+    rsync -zaPu -- "${push[@]}" "$h:~/.shtory/" || { echo "shtory: $h: push failed" >&2; return 1; }
   fi
 }
 
@@ -961,11 +961,12 @@ cmd_sync() {
   fi
   for h in "${pulled[@]}"; do
     rep=$(name_of_get "$h")
-    sync_push "$h" "$rep" "$self"
-    if [[ $rep != "$h" ]]; then
-      echo "shtory: $h: synced (as $rep)"
-    else
-      echo "shtory: $h: synced"
+    if sync_push "$h" "$rep" "$self"; then
+      if [[ $rep != "$h" ]]; then
+        echo "shtory: $h: synced (as $rep)"
+      else
+        echo "shtory: $h: synced"
+      fi
     fi
   done
 }

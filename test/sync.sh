@@ -70,6 +70,7 @@ i=0
 while [[ ${args[i]-} != -- && $i -lt ${#args[@]} ]]; do i=$((i + 1)); done
 [[ ${args[i]-} == -- ]] || exit 1
 h=${args[$((${#args[@]} - 1))]%%:*}
+if [[ -n ${FAKE_PUSH_FAIL:-} ]] && grep -qx "$h" "$FAKE_PUSH_FAIL"; then exit 1; fi
 dest=$FAKE_REMOTE
 [[ -d $dest/$h ]] && dest=$dest/$h
 mkdir -p "$dest/.shtory"
@@ -296,3 +297,16 @@ printf 'sk\n' > "$T/ssh_hosts11"
 assert_eq "no transfer: local-only merge dedupes + trims stale t:0" \
   $'{"t":1,"d":"/x","e":0,"c":"dup"}\n{"t":2,"d":"/x","e":0,"c":"stale"}' \
   "$(cat "$L10/.shtory/sk.jsonl")"
+
+# push failure: reported, and not claimed as "synced"
+LP=$T/pushfail_home; RP=$T/pushfail_remote
+mkdir -p "$LP/.shtory" "$RP/pf/.shtory"
+printf '%s\n' '{"t":1,"d":"/x","e":0,"c":"local"}' > "$LP/.shtory/pf.jsonl"
+printf '%s\n' '{"t":2,"d":"/x","e":0,"c":"other"}' > "$LP/.shtory/other.jsonl"
+printf '%s\n' '{"t":1,"d":"/x","e":0,"c":"local"}' > "$RP/pf/.shtory/pf.jsonl"
+printf 'pf\n' > "$T/ssh_hosts_pf"
+out=$(
+  HOME=$LP FAKE_REMOTE=$RP FAKE_SSH_HOSTS=$T/ssh_hosts_pf FAKE_PUSH_FAIL=$T/ssh_hosts_pf \
+    PATH="$SHIM:$PATH" "$B" sync pf 2>&1
+)
+[[ $out == *"push failed"* && $out != *"synced"* ]] && ok "push failure reported, not synced" || bad "push failure reported, not synced ($out)"
