@@ -68,6 +68,7 @@ assert_eq "--force-stream: rows, no dedup, newest first" $'git status\ngit statu
   "$(run -h hostA --force-stream git | cut -f1)"
 assert_eq "--force-stream: query filters rows" "make build" "$(run -h hostA --force-stream make | cut -f1)"
 assert_eq "--force-stream: -z" "echo fromB" "$(run -h hostB --force-stream -z | cut -f1)"
+assert_eq "--force-stream -n caps total across hosts" $'make test\necho fromB' "$(run --force-stream -n 2 | cut -f1)"
 TH=$T/togglehome; mkdir -p "$TH/.shtory"
 printf '{"t":1,"d":"/x","e":0,"c":"z-off-cmd"}\n{"t":2,"d":"/x","e":1,"c":"skip-me"}\n' > "$TH/.shtory/ta.jsonl"
 printf '{"t":3,"d":"/y","e":0,"c":"other-cmd"}\n' > "$TH/.shtory/tb.jsonl"

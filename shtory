@@ -551,8 +551,8 @@ reverse_file() {
 }
 
 # args: query mode(cmd|rows); uses $files $cwd $efilter $order $limit
-# shared jq args for query/fzf_rows; uses $cwd $efilter $limit
-jq_reset_args() { jqargs=(--arg d "$cwd" --arg e "$efilter" --argjson n "$limit" --arg home "$HOME"); }
+# shared jq args for query/fzf_rows; uses $cwd $efilter; $1 = n (default $limit)
+jq_reset_args() { jqargs=(--arg d "$cwd" --arg e "$efilter" --argjson n "${1-$limit}" --arg home "$HOME"); }
 
 # $1 <= $2
 ver_ge() {
@@ -583,7 +583,7 @@ query() {
 fzf_rows() {
   local f line t ql plain jqprog
   qprep
-  jq_reset_args
+  jq_reset_args 0 # no per-file limit: $limit caps the stream as a whole (caller)
   jqprog="${TILDE_JQ}${JQ_ROW}${JQ_ROWS}$(qfrag) | ${JQ_DE}${JQ_ROWS_TAIL}"
   while IFS=$'\t' read -r t f; do
     # || break: picker cancelled -> stop producing (consumer's stdin is closed)
@@ -731,7 +731,11 @@ cmd_search() {
     fi
     search_loop
   elif [[ -n $fstream ]]; then
-    fzf_rows
+    if (( limit > 0 )); then
+      (set +o pipefail; fzf_rows | head -n "$limit")
+    else
+      fzf_rows
+    fi
   else
     query "$q" cmd
   fi
