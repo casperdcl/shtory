@@ -37,6 +37,7 @@ assert_eq "-s oldest -n 2" $'git status\nmake build' "$(run -h hostA -s oldest -
 assert_eq "-n 1 across hosts" "make test" "$(run -h '*' -n 1 -s newest)"
 assert_eq "-n 0 = no limit" $'grep -E \'a|b\' conf.yml\ntail -f app.log\nmake build\ngit status' "$(run -h hostA -n 0 -s newest)"
 assert_eq "regex query" "make build" "$(run -h hostA 'make .*')"
+assert_eq "regex: case-sensitive class \\W preserved" "make build" "$(run -h hostA 'MAKE\W')"
 run -h hostA '([' >/dev/null 2>&1; rc=$?
 [[ $rc -ne 0 ]] && ok "bad regex nonzero rc" || bad "bad regex nonzero rc"
 run -h nosuch >/dev/null 2>&1; assert_rc "missing host rc 1" 1 $?

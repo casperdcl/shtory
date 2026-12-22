@@ -534,12 +534,13 @@ qprep() {
   fi
 }
 
-# per-line query filter fragment (empty when $q is empty); $ql is the lowercased query
+# per-line query filter fragment (empty when $q is empty); $ql is the lowercased query,
+# $q the original (regex classes like \W are case-sensitive, so do not lowercase it)
 qfrag() {
   if [[ -n ${q:-} ]]; then
-    # shellcheck disable=SC2016 # $ql for jq
+    # shellcheck disable=SC2016 # $ql/$q for jq
     if (( plain )); then printf '| select(((.c | ascii_downcase) | contains($ql)))'
-    else printf '| select(((.c | ascii_downcase) | test($ql)))'; fi
+    else printf '| select(.c | test($q; "i"))'; fi
   fi
 }
 
@@ -576,7 +577,7 @@ query() {
   if [[ $mode == rows ]]; then out=row hass=' | .H = (input_filename | sub("^.*\\.shtory/"; "") | sub("\\.jsonl$"; ""))'
   else out=.c; fi
   jqprog="${TILDE_JQ}${JQ_ROW}[ ${JQ_ROWS}$(qfrag) | ${JQ_DE}${hass} ] ${JQ_CMD_ORDER} | .[] | $out"
-  jq -nRr --arg o "$order" --argjson n "$limit" --arg ql "$ql" "${jqargs[@]}" --arg H "" "$jqprog" "${files[@]}" | prog "$msg"
+  jq -nRr --arg o "$order" --argjson n "$limit" --arg ql "$ql" --arg q "$q" "${jqargs[@]}" --arg H "" "$jqprog" "${files[@]}" | prog "$msg"
 }
 
 # streaming newest-first rows of t-ordered files
@@ -587,7 +588,7 @@ fzf_rows() {
   jqprog="${TILDE_JQ}${JQ_ROW}${JQ_ROWS}$(qfrag) | ${JQ_DE}${JQ_ROWS_TAIL}"
   while IFS=$'\t' read -r t f; do
     # || break: picker cancelled -> stop producing (consumer's stdin is closed)
-    reverse_file "$f" | jq -nRr "${jqargs[@]}" --arg ql "$ql" --arg H "$(host_of "$f")" "$jqprog" || break
+    reverse_file "$f" | jq -nRr "${jqargs[@]}" --arg ql "$ql" --arg q "${q-}" --arg H "$(host_of "$f")" "$jqprog" || break
   done < <(
     for f in "${files[@]}"; do
       line=$(tail -n 1 "$f" 2>/dev/null)
