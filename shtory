@@ -496,7 +496,8 @@ cmd_update() {
     [[ $h2 != "$h1" ]] && updated=1
   fi
   if (( updated )); then
-    cmd_install
+    # re-exec the new binary: this process still runs the old script
+    "$exe" install
   fi
 }
 

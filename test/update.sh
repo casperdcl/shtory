@@ -11,7 +11,8 @@ git init -q -b main "$T/casperdcl/shtory"
 git -C "$T/casperdcl/shtory" -c commit.gpgsign=false -c user.email=t -c user.name=t commit -qm c1 --allow-empty
 git clone -q "$T/casperdcl/shtory" "$T/clone"
 git -C "$T/casperdcl/shtory" -c commit.gpgsign=false -c user.email=t -c user.name=t commit -qm c2 --allow-empty
-printf '#!/bin/sh\nexit 0\n' > "$T/clone/shtory"
+# stand-in for the updated binary on disk: installs with the new code
+cp "$B" "$T/clone/shtory"
 chmod +x "$T/clone/shtory"
 ln -s "$T/clone/shtory" "$UB/shtory"
 PATH="$UB:$PATH" HOME=$T SHTORY_BASHRC=$RC "$B" update > "$T/update.out" 2>&1
@@ -40,7 +41,7 @@ cat > "$T/fbin/curl" <<EOF
 #!/bin/sh
 echo "curl \$*"
 [ -f "\$2" ] || : > "\$2"
-[ -f $T/rewrite ] && printf '#!/bin/sh\nexit 7\n' > "$T/plain/shtory"
+[ -f $T/rewrite ] && cp "$B" "$T/plain/shtory" && printf "# updated\n" >> "$T/plain/shtory"
 exit 0
 EOF
 chmod +x "$T/fbin/curl"
@@ -60,7 +61,7 @@ git init -q -b main "$T/casperdcl/shtory2"
 git -C "$T/casperdcl/shtory2" -c commit.gpgsign=false -c user.email=t -c user.name=t commit -qm c1 --allow-empty
 git clone -q "$T/casperdcl/shtory2" "$T/clone2"
 git -C "$T/casperdcl/shtory2" -c commit.gpgsign=false -c user.email=t -c user.name=t commit -qm c2 --allow-empty
-printf '#!/bin/sh\nexit 0\n' > "$T/clone2/shtory"
+cp "$B" "$T/clone2/shtory"
 chmod +x "$T/clone2/shtory"
 mkdir -p "$T/rbin"
 ln -s ../clone2/shtory "$T/rbin/shtory"
