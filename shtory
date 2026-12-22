@@ -484,13 +484,22 @@ cmd_update() {
     if git -C "$dir" pull; then
       h2=$(git -C "$dir" rev-parse HEAD 2>/dev/null) || true
       [[ $h2 != "$h1" ]] && updated=1
+    else
+      echo "shtory: update: git pull failed" >&2
+      return 1
     fi
   else
     local h1 h2
     h1=$(cksum < "$exe" 2>/dev/null || printf x)
+    local tmp
     for b in {tui-,}shtory; do
-      curl -fsSLo "$dir/$b" "https://raw.githubusercontent.com/casperdcl/shtory/main/$b"
-      chmod +x "$dir/$b"
+      tmp=$(mktemp "$dir/.${b}.XXXXXX") || return 1
+      if ! curl -fsSLo "$tmp" "https://raw.githubusercontent.com/casperdcl/shtory/main/$b"; then
+        rm -f "$tmp"
+        echo "shtory: update: download of $b failed" >&2
+        return 1
+      fi
+      chmod +x "$tmp" && mv -f "$tmp" "$dir/$b"
     done
     h2=$(cksum < "$exe" 2>/dev/null || printf x)
     [[ $h2 != "$h1" ]] && updated=1

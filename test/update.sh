@@ -26,12 +26,12 @@ grep -q "not casperdcl@main" "$T/update.out" && bad "no warn on casperdcl@main" 
 # off-main branch / off-remote: warns, still pulls
 git -C "$T/clone" checkout -qb dev
 PATH="$UB:$PATH" HOME=$T SHTORY_BASHRC=$RC "$B" update > "$T/update3.out" 2>&1
-assert_rc "update on dev branch rc 0" 0 $?
+assert_rc "update on dev branch (no upstream) rc 1" 1 $?
 grep -q "not casperdcl@main" "$T/update3.out" && ok "warns off main" || bad "warns off main"
 git -C "$T/clone" checkout -q main
 git -C "$T/clone" remote set-url origin "$T/other"
 PATH="$UB:$PATH" HOME=$T SHTORY_BASHRC=$RC "$B" update > "$T/update3.out" 2>&1
-assert_rc "update on off-remote rc 0" 0 $?
+assert_rc "update on off-remote (pull fails) rc 1" 1 $?
 grep -q "not casperdcl@main" "$T/update3.out" && ok "warns off casperdcl remote" || bad "warns off casperdcl remote"
 # curl case: PATH entry outside a git repo; fake curl records the invocation
 # and (when $T/rewrite exists) rewrites the file as a download would
@@ -41,16 +41,16 @@ cat > "$T/fbin/curl" <<EOF
 #!/bin/sh
 echo "curl \$*"
 [ -f "\$2" ] || : > "\$2"
-[ -f $T/rewrite ] && cp "$B" "$T/plain/shtory" && printf "# updated\n" >> "$T/plain/shtory"
+[ -f $T/rewrite ] && cp "$B" "\$2" && printf "# updated\n" >> "\$2"
 exit 0
 EOF
 chmod +x "$T/fbin/curl"
 touch "$T/rewrite"
 PATH="$T/plain:$T/fbin:$PATH" HOME=$T SHTORY_BASHRC=$RC "$B" update > "$T/update.out" 2>&1
 assert_rc "curl path runs" 0 $?
-assert_eq "curl download" "curl -fsSLo $T/plain/tui-shtory https://raw.githubusercontent.com/casperdcl/shtory/main/tui-shtory
-curl -fsSLo $T/plain/shtory https://raw.githubusercontent.com/casperdcl/shtory/main/shtory" \
-  "$(grep '^curl' "$T/update.out")"
+grep -q "^curl -fsSLo $T/plain/.tui-shtory\.[A-Za-z0-9]* https://raw.githubusercontent.com/casperdcl/shtory/main/tui-shtory$" "$T/update.out" \
+  && grep -q "^curl -fsSLo $T/plain/.shtory\.[A-Za-z0-9]* https://raw.githubusercontent.com/casperdcl/shtory/main/shtory$" "$T/update.out" \
+  && ok "curl downloads to temp files" || bad "curl downloads to temp files ($(grep '^curl' "$T/update.out" | tr '\n' ' '))"
 grep -q "block written" "$T/update.out" && ok "install re-run after download" || bad "install re-run after download"
 rm "$T/rewrite"
 PATH="$T/plain:$T/fbin:$PATH" HOME=$T SHTORY_BASHRC=$RC "$B" update > "$T/update2.out" 2>&1
@@ -75,3 +75,15 @@ for c in bash env grep tail cut; do ln -s "$(command -v $c)" "$T/npbin/"; done
 PATH=$T/npbin "$B" update > "$T/update.out" 2>&1
 assert_rc "no shtory on PATH rc 1" 1 $?
 grep -q "no shtory on PATH" "$T/update.out"
+
+# failing curl: rc 1, existing install untouched
+cat > "$T/fbin/curl" <<'EOF'
+#!/bin/sh
+exit 22
+EOF
+chmod +x "$T/fbin/curl"
+before=$(cksum < "$T/plain/shtory")
+PATH="$T/plain:$T/fbin:$PATH" HOME=$T SHTORY_BASHRC=$RC "$B" update > "$T/update.out" 2>&1
+assert_rc "curl failure rc 1" 1 $?
+assert_eq "curl failure leaves install untouched" "$before" "$(cksum < "$T/plain/shtory")"
+grep -q "download of tui-shtory failed" "$T/update.out" && ok "curl failure reported" || bad "curl failure reported"
