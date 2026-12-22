@@ -64,6 +64,21 @@ LC_ALL=C awk 'BEGIN { lo = sprintf("%c", 128); hi = sprintf("%c", 191) }
     for (i = 1; i <= w; i++) { ch = substr($0, i, 1); if (ch >= lo && ch <= hi) c++ }
     if (w - c > 50) exit 1 }' "$GB/gh.file"
 [[ $? -eq 0 ]] && ok "gist lines <= 50 chars" || bad "gist lines <= 50 chars"
+# long hostname: fixed parts eat the budget, gist lines must still fit 50
+GL=$T/gl_home; mkdir -p "$GL/.shtory"
+printf '%s\n' '{"t":10,"d":"/a","e":0,"c":"a0"}' '{"t":210,"d":"/a","e":0,"c":"a1"}' > "$GL/.shtory/abcdefghijklmnopqr.jsonl" # 18-char name: W budget is 19, floor 20 overflowed 50
+cat > "$GB/gh" <<'EOF'
+#!/usr/bin/env bash
+printf "%s\n" "$@" > "$0.args"
+cp -- "${!#}" "$0.file"
+EOF
+chmod +x "$GB/gh"
+PATH="$GB:$PATH" SHTORY_GIST_ID=g1 HOME=$GL detach "$B" stats --timeline >/dev/null 2>&1
+LC_ALL=C awk 'BEGIN { lo = sprintf("%c", 128); hi = sprintf("%c", 191) }
+  { w = length($0); c = 0
+    for (i = 1; i <= w; i++) { ch = substr($0, i, 1); if (ch >= lo && ch <= hi) c++ }
+    if (w - c > 50) exit 1 }' "$GB/gh.file"
+[[ $? -eq 0 ]] && ok "gist long hostname lines <= 50 chars" || bad "gist long hostname lines <= 50 chars"
 rm -f "$GB/gh.args"
 PATH="$GB:$PATH" SHTORY_GIST_ID=g1 SHTORY_GIST_FILE=hist.txt HOME=$G detach "$B" stats --timeline >/dev/null
 [[ $(sed -n 5p "$GB/gh.args") == hist.txt && $(tail -1 "$GB/gh.args") == /*/hist.txt ]] && ok "gist SHTORY_GIST_FILE override" || bad "gist SHTORY_GIST_FILE override ($(tr '\n' ' ' < "$GB/gh.args"))"
